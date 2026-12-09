@@ -1,7 +1,8 @@
 {
   "name": "tesla-mcp",
   "version": "0.1.0",
-  "description": "MCP server for Tesla Fleet API — list cars, get location, wake up, and more",
+  "description": "MCP server for Tesla Fleet API \u2014 list cars, get location, wake up, and more",
+  "mcpName": "io.github.Sara3/tesla-mcp",
   "type": "module",
   "repository": {
     "type": "git",
@@ -18,6 +19,7 @@
   ],
   "license": "MIT",
   "bin": {
+    "tesla-mcp": "./build/index.js",
     "tesla-mcp-server": "./build/index.js",
     "tesla-mcp-http": "./build/httpServer.js"
   },
@@ -34,7 +36,8 @@
     "register": "node src/register.js",
     "start": "node run-mcp.js",
     "start:http": "node build/httpServer.js",
-    "dev:http": "node --loader ts-node/esm src/httpServer.ts"
+    "dev:http": "node --loader ts-node/esm src/httpServer.ts",
+    "test": "npm run build && node --test \"test/*.test.mjs\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.26.0",
@@ -49,5 +52,8 @@
     "@types/node": "^22.10.5",
     "ts-node": "^10.9.2",
     "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }
