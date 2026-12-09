@@ -23,6 +23,8 @@ export interface UserSession {
     oauthClientState?: string;
     oauthCodeChallenge?: string;
     oauthCodeChallengeMethod?: string;
+    /** Random value also set as an HttpOnly cookie on the consent screen; binds the OAuth flow to that browser. */
+    consentNonce?: string;
 }
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours

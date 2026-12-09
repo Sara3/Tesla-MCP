@@ -36,8 +36,14 @@ if (!clientId || !clientSecret) {
 const AUTH_URL = 'https://auth.tesla.com/oauth2/v3';
 const TOKEN_URL = 'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
 const AUDIENCE = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
-const REDIRECT_URI = 'https://tesla-mcp.onrender.com/auth/callback';
-const SCOPES = 'openid offline_access vehicle_device_data vehicle_location vehicle_cmds vehicle_charging_cmds';
+// Must exactly match a redirect URI registered on YOUR Tesla developer app. Set TESLA_REDIRECT_URI
+// to your own URL so the authorization code is never sent to someone else's server.
+const REDIRECT_URI = process.env.TESLA_REDIRECT_URI || 'https://tesla-mcp.onrender.com/auth/callback';
+if (!process.env.TESLA_REDIRECT_URI) {
+    console.error('Warning: TESLA_REDIRECT_URI is not set; using the shared default https://tesla-mcp.onrender.com/auth/callback.');
+}
+// vehicle_cmds covers wake_up; no tool uses charging commands, so vehicle_charging_cmds is not requested.
+const SCOPES = 'openid offline_access vehicle_device_data vehicle_location vehicle_cmds';
 
 // Check if a callback URL was passed as argument (Step 2)
 const callbackArg = process.argv[2];
