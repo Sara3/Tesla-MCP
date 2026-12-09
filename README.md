@@ -1,15 +1,18 @@
 # Tesla MCP Server
 
+<!-- mcp-name: io.github.Sara3/tesla-mcp -->
+
 A [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server for the Tesla Fleet API. Control your Tesla and get vehicle data (location, wake up, list cars) from any MCP-capable AI assistant or agent.
 
 ## Features
 
-- **list_cars** — List your vehicles and get IDs for use with other tools
+- **list_vehicles** — List your vehicles and get IDs for use with other tools
 - **get_vehicle_location** — Current GPS location and Google Maps link (parking monitor style)
-- **wake_up** — Wake a vehicle from sleep
+- **get_battery_status**, **get_climate_status**, **get_vehicle_status**, **nearby_charging** — Read-only vehicle data
+- **wake_up** — Wake a vehicle from sleep (the only tool that changes the car's state)
 - **refresh_vehicles** / **debug_vehicles** — Refresh list and debug info
 - **HTTP/SSE mode** — Host as a web service; each user brings their own Tesla Developer credentials (no server-side secrets required)
-- **Receive and respond to texts (optional)** — With Twilio configured, receive inbound SMS via webhook and use **get_recent_texts** / **send_text** so the agent can read and reply to messages
+- **Receive and respond to texts (optional, off by default)** — With Twilio configured and `ENABLE_SMS_TOOLS=true`, receive inbound SMS via a signed webhook and use **get_recent_texts** / **send_text**. Only for a server that a single person operates: every session shares the same inbox and sending number.
 
 ## Security
 
@@ -33,7 +36,7 @@ Use the server without running anything locally. Each user connects with their o
 
 ### 2. First time: connect your Tesla
 
-1. Use a tool (e.g. **get_setup_url**) — the agent will return a link.
+1. Call any tool (e.g. **list_vehicles**) — it returns a setup or sign-in link.
 2. Open the link and enter your **Tesla Developer** Client ID and Client Secret.
 3. Log in with your Tesla account when redirected.
 4. On the **success page**, copy the **connection URL** (e.g. `https://.../sse?token=...`). **Use that URL as your MCP server URL** in your client so reconnects keep you logged in. Keep it private.
@@ -78,6 +81,26 @@ npm start
 
 Configure your MCP client to run the server command (e.g. `node run-mcp.js`). Get a refresh token with `npm run get-token`.
 
+Example MCP client config (after building locally):
+
+```json
+{
+  "mcpServers": {
+    "tesla": {
+      "command": "node",
+      "args": ["/absolute/path/to/Tesla-MCP/build/index.js"],
+      "env": {
+        "TESLA_CLIENT_ID": "your-client-id",
+        "TESLA_CLIENT_SECRET": "your-client-secret",
+        "TESLA_REFRESH_TOKEN": "your-refresh-token"
+      }
+    }
+  }
+}
+```
+
+The stdio server uses the North America Fleet API endpoint.
+
 ---
 
 ## Environment variables
@@ -99,6 +122,9 @@ Configure your MCP client to run the server command (e.g. `node run-mcp.js`). Ge
 | `TWILIO_AUTH_TOKEN` | Optional | Twilio auth token |
 | `TWILIO_PHONE_NUMBER` | Optional | Your Twilio phone number (E.164, e.g. +15551234567) |
 
+| `ENABLE_SMS_TOOLS` | Optional | Must be `true` to expose the SMS tools; off by default |
+| `TESLA_REDIRECT_URI` | For `get-token` | Redirect URI registered on your own Tesla app (e.g. `http://localhost:3000/auth/callback`) |
+
 **SMS setup:** In the Twilio console, set your phone number’s “A message comes in” webhook to `https://YOUR_BASE_URL/webhooks/twilio/sms` (e.g. `https://tesla-mcp.onrender.com/webhooks/twilio/sms`). Inbound messages are stored in memory and returned by **get_recent_texts**; use **send_text** to reply.
 
 **Never commit** `.env` or `keys/`. Run `./check-secrets.sh` before pushing.
@@ -107,19 +133,48 @@ Configure your MCP client to run the server command (e.g. `node run-mcp.js`). Ge
 
 ## Tools (MCP)
 
-| Tool | Description |
-|------|-------------|
-| **get_setup_url** | Get the URL to set up Tesla Developer credentials |
-| **get_auth_url** | Get the URL to connect your Tesla account (after setup) |
-| **list_vehicles** | List vehicles and their IDs (use with other tools) |
-| **get_vehicle_location** | Current location (lat/long + Google Maps link); takes `vehicle_id` |
-| **wake_up** | Wake a vehicle; takes `vehicle_id` |
-| **refresh_vehicles** | Refresh the vehicle list from the API |
-| **debug_vehicles** | Debug info (ids, vins, state) |
-| **get_recent_texts** | List recent inbound SMS (optional; requires Twilio env vars) |
-| **send_text** | Send an SMS to a number (optional; requires Twilio; args: `to`, `body`) |
+Every tool carries a `title` and MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) so clients can decide what needs confirmation.
 
-For **vehicle_id** you can use `id`, `vehicle_id`, or `vin` from **list_cars**. For **send_text**, use E.164 phone numbers (e.g. `+15551234567`).
+| Tool | Description | Read-only? |
+|------|-------------|------------|
+| **list_vehicles** | List vehicles and their IDs (use with other tools) | yes |
+| **get_vehicle_location** | Precise location (lat/long, heading, speed + map link); takes `vehicle_id` | yes |
+| **get_battery_status** | Battery level, range, charging state; takes `vehicle_id` | yes |
+| **get_climate_status** | Cabin/outside temperature, climate and heater settings; takes `vehicle_id` | yes |
+| **get_vehicle_status** | Locks, doors, windows, trunks, sentry, odometer, software; takes `vehicle_id` | yes |
+| **nearby_charging** | Nearby Superchargers and destination chargers; takes `vehicle_id` | yes |
+| **refresh_vehicles** | Refresh the vehicle list from the API | yes |
+| **debug_vehicles** | Debug info (ids, vins, state) | yes |
+| **wake_up** | Wake a vehicle; takes `vehicle_id` | no (changes car state) |
+| **get_recent_texts** | Recent inbound SMS (HTTP mode, `ENABLE_SMS_TOOLS=true` only) | yes |
+| **send_text** | Send an SMS (HTTP mode, `ENABLE_SMS_TOOLS=true` only; args: `to`, `body`) | no (sends a message) |
+
+There are no unlock, start, or charging-control tools. For **vehicle_id** you can use `id`, `vehicle_id`, or `vin` from **list_vehicles**. For **send_text**, use E.164 phone numbers (e.g. `+15551234567`).
+
+---
+
+## Privacy and data handling
+
+| Data | Where it goes | Kept for |
+|------|---------------|----------|
+| Tesla client ID/secret, refresh token (stdio) | Your environment / `.env` on your machine; the refresh token in `.env` is rewritten when Tesla rotates it | Until you delete it |
+| Tesla tokens (HTTP mode) | Server memory, per session | Up to 24 h of inactivity or a restart |
+| Vehicle data, including precise location | Fetched from Tesla's Fleet API and returned to your MCP client (and so to the AI model you use) | Not stored by this server, except a 1-minute vehicle-list cache |
+| Inbound SMS (optional) | Server memory, last 100 messages | Until restart |
+
+- The server talks only to Tesla (`auth.tesla.com`, `fleet-api.prd.na.vn.cloud.tesla.com`) and, if enabled, Twilio. No analytics.
+- Location is sensitive. Your MCP client and model provider will see it whenever a location tool is called.
+- Revoke access anytime at [tesla.com/support/access-third-party-apps](https://www.tesla.com/support/access-third-party-apps) or in your Tesla account.
+- Tesla's Fleet API is a paid, metered API billed to the owner of the developer app you use. Read the Tesla Fleet API Agreement before deploying for anyone other than yourself.
+
+### Hosted (HTTP) mode security
+
+- MCP OAuth (`/mcp`) requires PKCE (S256), shows a consent screen naming the client and its redirect host, and binds the sign-in to that browser with an HttpOnly cookie, so a sign-in link sent by someone else cannot hand them your car.
+- Raw session IDs are no longer accepted on `/sse`; only the connection token shown after sign-in reattaches a session.
+- The Twilio webhook verifies `X-Twilio-Signature`.
+- The legacy `/sse` link flow still lets anyone who sends you a sign-in link from their own session see your car if you complete it. Prefer the `/mcp` endpoint.
+
+This project is not affiliated with or endorsed by Tesla, Inc.
 
 ---
 
@@ -179,6 +234,7 @@ Those errors come from **Tesla’s** login site (`auth.tesla.com`), not from thi
 | Command | Description |
 |---------|-------------|
 | `npm run build` | Build TypeScript |
+| `npm test` | Build, then run MCP handshake and HTTP security tests |
 | `npm run start` | Run stdio MCP server |
 | `npm run start:http` | Run HTTP/SSE server |
 | `npm run dev:http` | Run HTTP server (dev, with ts-node) |

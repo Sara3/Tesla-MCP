@@ -1,0 +1,43 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Sara3/tesla-mcp",
+  "title": "Tesla Vehicle Data",
+  "description": "Read a Tesla's location, battery, climate and lock status, find chargers, and wake it.",
+  "repository": {
+    "url": "https://github.com/Sara3/Tesla-MCP",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "tesla-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "TESLA_CLIENT_ID",
+          "description": "Client ID of your own Tesla Fleet API app (developer.tesla.com)",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "TESLA_CLIENT_SECRET",
+          "description": "Client secret of your Tesla Fleet API app",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "TESLA_REFRESH_TOKEN",
+          "description": "Refresh token for your Tesla account (see README: npm run get-token)",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

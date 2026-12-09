@@ -17,6 +17,7 @@ import {
   GetPromptRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import teslaService, { Vehicle } from "./teslaService.js";
+import { withToolMeta } from "./toolMeta.js";
 
 /**
  * Cache for Tesla vehicles to avoid repeated API calls
@@ -113,14 +114,9 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
  * Handler that lists available tools.
  */
 server.setRequestHandler(ListToolsRequestSchema, async () => {
-  const vehicles = await getVehicles();
-
-  if (vehicles.length === 0) {
-    return {
-      tools: []
-    };
-  }
-
+  // Always advertise the full tool list, even before credentials work, so clients,
+  // registries and inspectors can see what the server does. Tools report auth
+  // problems when called instead of disappearing.
   return {
     tools: [
       {
@@ -130,7 +126,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "wake_up",
-        description: "Wake up your Tesla vehicle from sleep mode.",
+        description: "Wake your Tesla from sleep so data tools can read it. Changes the car's state and uses a little battery; only call when a data tool says the car is asleep.",
         inputSchema: {
           type: "object",
           properties: { vehicle_id: { type: "string", description: "Vehicle (id, vehicle_id, or vin)" } },
@@ -150,7 +146,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // --- Data tools ---
       {
         name: "get_vehicle_location",
-        description: "Get your Tesla's current location (latitude, longitude, map link).",
+        description: "Get your Tesla's precise current location (latitude, longitude, heading, speed, map link). Location is sensitive: only share it with the vehicle owner.",
         inputSchema: {
           type: "object",
           properties: { vehicle_id: { type: "string", description: "Vehicle (id, vehicle_id, or vin)" } },
@@ -193,7 +189,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
           required: ["vehicle_id"]
         }
       }
-    ]
+    ].map(withToolMeta)
   };
 });
 
@@ -201,6 +197,17 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
  * Handler for the vehicle control tools.
  */
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  try {
+    return await handleToolCall(request);
+  } catch (error) {
+    // Report failures as tool results (isError) so the model can read and recover,
+    // instead of a protocol-level error. Messages never include tokens.
+    const message = error instanceof Error ? error.message : String(error);
+    return { isError: true, content: [{ type: "text", text: `Error: ${message}` }] };
+  }
+});
+
+async function handleToolCall(request: { params: { name: string; arguments?: Record<string, unknown> } }) {
   // Helper to find a vehicle by id/vehicle_id/vin
   const findVehicle = async (vid: string) => {
     const vehicles = await getVehicles();
@@ -387,9 +394,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
 
     default:
-      throw new Error("Unknown tool");
+      throw new Error(`Unknown tool: ${request.params.name}`);
   }
-});
+}
 
 /**
  * Handler that lists available prompts.
